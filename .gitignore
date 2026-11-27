@@ -1,0 +1,7 @@
+node_modules/
+dist/
+data/
+.env
+*.log
+pnpm-lock.yaml
+config.json

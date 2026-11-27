@@ -1,0 +1,12 @@
+{
+  "channels": [
+    "@xiasuidao"
+  ],
+  "filters": {
+    "keywords": [],
+    "allowedSenders": [],
+    "mediaOnly": true,
+    "forwardedMessages": true
+  },
+  "monthlyPostBudget": 500
+}

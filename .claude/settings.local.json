@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm view *)",
+      "Bash(systemctl list-units *)",
+      "Bash(sudo systemctl status telegram-to-x)",
+      "Read(//etc/systemd/**)",
+      "Read(//etc/systemd/system/**)",
+      "Bash(sudo journalctl -u telegram-to-x -n 200 --no-pager)",
+      "Bash(sudo journalctl -u telegram-to-x --no-pager)"
+    ]
+  }
+}
