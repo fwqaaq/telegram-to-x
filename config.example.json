@@ -1,12 +1,47 @@
 {
-  "channels": [
-    "@xiasuidao"
+  "routes": [
+    {
+      "id": "channel_a",
+      "telegram": -1001234567890,
+      "bufferApiKeyEnv": "BUFFER_API_KEY_A",
+      "bufferChannelId": "YOUR_BUFFER_CHANNEL_ID_A",
+      "bufferPostMode": "addToQueue",
+      "r2KeyPrefix": "channel-a",
+      "filters": {
+        "keywords": [],
+        "allowedSenders": [],
+        "mediaOnly": false,
+        "forwardedMessages": true
+      }
+    },
+    {
+      "id": "channel_b",
+      "telegram": "@example_channel",
+      "bufferApiKeyEnv": "BUFFER_API_KEY_B",
+      "bufferChannelId": "YOUR_BUFFER_CHANNEL_ID_B",
+      "bufferPostMode": "addToQueue",
+      "r2KeyPrefix": "channel-b",
+      "filters": {
+        "keywords": [],
+        "allowedSenders": [],
+        "mediaOnly": true,
+        "forwardedMessages": true
+      },
+      "imageComment": {
+        "enabled": true,
+        "prompt": "You are a witty social-media commenter. Look at this image and write one short, punchy comment about it (max 50 words)."
+      }
+    }
   ],
   "filters": {
     "keywords": [],
     "allowedSenders": [],
-    "mediaOnly": true,
+    "mediaOnly": false,
     "forwardedMessages": true
   },
-  "monthlyPostBudget": 500
+  "imageComment": {
+    "enabled": false,
+    "prompt": "Write one short, punchy comment about this image."
+  },
+  "monthlyPostBudget": null
 }
