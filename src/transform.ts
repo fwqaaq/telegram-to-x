@@ -44,7 +44,19 @@ export function aggregateAlbums(messages: RawMessage[]): AggregatedMessage[] {
   const byGroup = new Map<string, RawMessage[]>()
   const order: (RawMessage | string)[] = []
 
-  for (const msg of messages) {
+  // Drop exact duplicate copies of the same Telegram message (same source +
+  // message id). The live listener and the reconcile poll can both deliver
+  // the same message, and mtcute can deliver one update twice; without this,
+  // a duplicate either posts twice or lands in an album with its media twice.
+  const seenMessageIds = new Set<string>()
+  const uniqueMessages = messages.filter((msg) => {
+    const dedupeKey = `${msg.sourceKey}:${msg.messageId}`
+    if (seenMessageIds.has(dedupeKey)) return false
+    seenMessageIds.add(dedupeKey)
+    return true
+  })
+
+  for (const msg of uniqueMessages) {
     if (msg.groupedId) {
       const groupKey = `${msg.sourceKey}:${msg.groupedId}`
       if (!byGroup.has(groupKey)) {

@@ -273,7 +273,22 @@ async function main(): Promise<void> {
     const target = routeToTarget(route, env.r2KeyPrefix)
     const rawMessages: RawMessage[] = []
 
-    for (const queued of pending) {
+    // Defense in depth: never build the same Telegram message twice in one
+    // batch, even if a duplicate slipped past the enqueue-time dedupe.
+    const seenInBatch = new Set<string>()
+    const uniquePending = pending.filter((queued) => {
+      const dedupeKey = `${queued.key}:${queued.msg.id}`
+      if (seenInBatch.has(dedupeKey)) {
+        console.warn(
+          `[index] Dropping duplicate queued message ${queued.msg.id} in ${queued.key} within one batch; ${routeLogContext(route)}`,
+        )
+        return false
+      }
+      seenInBatch.add(dedupeKey)
+      return true
+    })
+
+    for (const queued of uniquePending) {
       const raw = await buildRawMessage(runtime, queued)
       if (raw) rawMessages.push(raw)
     }
@@ -282,8 +297,21 @@ async function main(): Promise<void> {
     console.log(
       `[index] Flushed route batch: ${routeLogContext(route)} pendingCount=${pending.length} rawCount=${rawMessages.length} aggregatedCount=${aggregated.length}`,
     )
+    const seenAggregated = new Set<string>()
     for (const agg of aggregated) {
       const key = agg.sourceKey
+      // Never post the same representative message id twice in one batch.
+      // last_processed is only updated after a post, so without this check
+      // duplicate copies in the same batch would both publish.
+      const aggKey = `${key}:${agg.messageId}`
+      if (seenAggregated.has(aggKey)) {
+        console.warn(
+          `[index] Skipping duplicate aggregated message ${agg.messageId} in ${key}: already handled in this batch; ${routeLogContext(route)}`,
+        )
+        for (const item of agg.media) cleanupMedia(item)
+        continue
+      }
+      seenAggregated.add(aggKey)
       let publishMessage: AggregatedMessage | undefined
       try {
         if (poster.isBudgetExceeded()) {
@@ -338,6 +366,25 @@ async function main(): Promise<void> {
     runtime.flushTimer = setTimeout(() => flushRuntime(runtime), ALBUM_FLUSH_DELAY_MS)
   }
 
+  /**
+   * Single entry point into a route's pending queue. Both the live listener
+   * and the reconcile poll feed this queue, and either can deliver a message
+   * the other already queued (the reconcile poll regularly "finds" a message
+   * seconds before the live listener delivers it, and mtcute can deliver one
+   * update twice). Without dedupe here, the same Telegram message was posted
+   * to X two or more times. Returns false when the message is a duplicate.
+   */
+  function enqueueMessage(runtime: RouteRuntime, queued: QueuedMessage): boolean {
+    if (runtime.pending.some((item) => item.key === queued.key && item.msg.id === queued.msg.id)) {
+      console.warn(
+        `[index] Dropping duplicate delivery of message ${queued.msg.id} in ${queued.key}: already queued; ${routeLogContext(runtime.route)}`,
+      )
+      return false
+    }
+    runtime.pending.push(queued)
+    return true
+  }
+
   const reconcilingRoutes = new Set<string>()
 
   async function reconcileRuntime(runtime: RouteRuntime): Promise<void> {
@@ -377,9 +424,8 @@ async function main(): Promise<void> {
       )
 
       for (const msg of missed) {
-        if (runtime.pending.some((queued) => queued.key === key && queued.msg.id === msg.id)) continue
         const cleaned = stripLinks(msg.text ?? '')
-        runtime.pending.push({ msg, key, cleaned, cleanedText: cleaned.text })
+        enqueueMessage(runtime, { msg, key, cleaned, cleanedText: cleaned.text })
       }
       scheduleFlush(runtime)
     }
@@ -410,8 +456,9 @@ async function main(): Promise<void> {
       `[index] Received message ${msg.id} in ${key}; ${routeLogContext(runtime.route)}; ${messageLogContext(msg)}; ${linkLogContext(cleaned)}`,
     )
 
-    runtime.pending.push({ msg, key, cleaned, cleanedText })
-    scheduleFlush(runtime)
+    if (enqueueMessage(runtime, { msg, key, cleaned, cleanedText })) {
+      scheduleFlush(runtime)
+    }
   })
 
   await client.start({

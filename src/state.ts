@@ -58,6 +58,16 @@ export class StateStore {
         created_at INTEGER NOT NULL
       );
 
+      -- One retry entry per (channel, message): a duplicate enqueue must not
+      -- be able to post the same Telegram message to X twice. Drop any
+      -- pre-existing duplicate rows (keeping the earliest) before adding
+      -- the unique index so the migration cannot fail on old data.
+      DELETE FROM retry_queue
+      WHERE id NOT IN (SELECT MIN(id) FROM retry_queue GROUP BY channel_id, message_id);
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_retry_queue_channel_message
+        ON retry_queue (channel_id, message_id);
+
       CREATE TABLE IF NOT EXISTS r2_cleanup_queue (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         r2_key TEXT NOT NULL UNIQUE,
@@ -121,7 +131,7 @@ export class StateStore {
   enqueueRetry(channelId: string, messageId: number, payload: unknown, error?: string): void {
     this.db
       .prepare(
-        `INSERT INTO retry_queue (channel_id, message_id, payload, attempts, next_attempt_at, last_error, created_at)
+        `INSERT OR IGNORE INTO retry_queue (channel_id, message_id, payload, attempts, next_attempt_at, last_error, created_at)
          VALUES (?, ?, ?, 0, ?, ?, ?)`,
       )
       .run(channelId, messageId, JSON.stringify(payload), Date.now(), error ?? null, Date.now())
